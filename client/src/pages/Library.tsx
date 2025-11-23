@@ -19,17 +19,14 @@ export default function Library() {
 
   const createBookMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("/api/books", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: "Untitled Book",
-          coverColor: "hsl(262, 83%, 58%)",
-          coverTitle: "Untitled Book",
-          coverSubtitle: "",
-          coverAuthor: "",
-        }),
+      const res = await apiRequest("POST", "/api/books", {
+        title: "Untitled Book",
+        coverColor: "hsl(262, 83%, 58%)",
+        coverTitle: "Untitled Book",
+        coverSubtitle: "",
+        coverAuthor: "",
       });
+      return res.json();
     },
     onSuccess: (newBook: Book) => {
       queryClient.invalidateQueries({ queryKey: ["/api/books"] });

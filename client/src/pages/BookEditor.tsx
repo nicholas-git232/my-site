@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageThumbnail } from "@/components/PageThumbnail";
@@ -11,57 +11,151 @@ import {
   Plus,
   Palette,
 } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ThemeToggle } from "@/components/ThemeToggle";
-
-//todo: remove mock functionality
-interface Page {
-  id: string;
-  content: string;
-}
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { Book, Page } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 export default function BookEditor() {
+  const params = useParams();
+  const bookId = params.id as string;
   const [, setLocation] = useLocation();
-  const [bookTitle, setBookTitle] = useState("Untitled Book"); //todo: remove mock functionality
+  const { toast } = useToast();
+  
+  const [bookTitle, setBookTitle] = useState("");
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
-  const [pages, setPages] = useState<Page[]>([
-    //todo: remove mock functionality
-    { id: "1", content: "Start writing your story here..." },
-    { id: "2", content: "Continue your tale on this page..." },
-    { id: "3", content: "And the adventure goes on..." },
-  ]);
   const [showToolbar, setShowToolbar] = useState(false);
+
+  const { data: book, isLoading: bookLoading } = useQuery<Book>({
+    queryKey: ["/api/books", bookId],
+    enabled: !!bookId && bookId !== "new",
+  });
+
+  const { data: pages = [], isLoading: pagesLoading } = useQuery<Page[]>({
+    queryKey: ["/api/books", bookId, "pages"],
+    enabled: !!bookId && bookId !== "new",
+  });
+
+  useEffect(() => {
+    if (book) {
+      setBookTitle(book.title);
+    }
+  }, [book]);
+
+  const updateBookMutation = useMutation({
+    mutationFn: async (data: { title: string }) => {
+      const res = await apiRequest("PATCH", `/api/books/${bookId}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/books"] });
+    },
+  });
+
+  const updatePageMutation = useMutation({
+    mutationFn: async ({ pageId, content }: { pageId: string; content: string }) => {
+      const res = await apiRequest("PATCH", `/api/pages/${pageId}`, { content });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId, "pages"] });
+    },
+  });
+
+  const createPageMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/pages", {
+        bookId,
+        pageNumber: pages.length + 1,
+        content: "",
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId, "pages"] });
+      toast({
+        title: "Page added",
+        description: "A new page has been added to your book.",
+      });
+    },
+  });
+
+  const deletePageMutation = useMutation({
+    mutationFn: async (pageId: string) => {
+      await apiRequest("DELETE", `/api/pages/${pageId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId, "pages"] });
+      toast({
+        title: "Page deleted",
+        description: "The page has been removed from your book.",
+      });
+    },
+  });
 
   const currentPage = pages[currentPageIndex];
 
   const handleAddPage = () => {
-    const newPage: Page = {
-      id: Date.now().toString(),
-      content: "",
-    };
-    setPages([...pages, newPage]);
-    setCurrentPageIndex(pages.length);
+    createPageMutation.mutate();
   };
 
   const handleDeletePage = (index: number) => {
-    if (pages.length === 1) return;
-    const newPages = pages.filter((_, i) => i !== index);
-    setPages(newPages);
-    if (currentPageIndex >= newPages.length) {
-      setCurrentPageIndex(newPages.length - 1);
+    if (pages.length === 1) {
+      toast({
+        title: "Cannot delete",
+        description: "Your book must have at least one page.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const pageToDelete = pages[index];
+    deletePageMutation.mutate(pageToDelete.id);
+    if (currentPageIndex >= pages.length - 1) {
+      setCurrentPageIndex(Math.max(0, pages.length - 2));
     }
   };
 
   const handlePageContentChange = (content: string) => {
-    const newPages = [...pages];
-    newPages[currentPageIndex].content = content;
-    setPages(newPages);
+    if (currentPage) {
+      updatePageMutation.mutate({ pageId: currentPage.id, content });
+    }
+  };
+
+  const handleTitleBlur = () => {
+    if (bookTitle !== book?.title) {
+      updateBookMutation.mutate({ title: bookTitle });
+    }
   };
 
   const handleFormat = (format: string) => {
     console.log("Format applied:", format);
   };
+
+  if (bookLoading || pagesLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="text-xl font-semibold">Loading your book...</div>
+          <div className="text-muted-foreground">Please wait</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!book && bookId !== "new") {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="text-xl font-semibold">Book not found</div>
+          <Button onClick={() => setLocation("/")}>Return to Library</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col bg-background">
@@ -78,6 +172,7 @@ export default function BookEditor() {
           <Input
             value={bookTitle}
             onChange={(e) => setBookTitle(e.target.value)}
+            onBlur={handleTitleBlur}
             className="max-w-md border-0 focus-visible:ring-0 font-semibold text-lg px-2"
             data-testid="input-book-title"
           />
@@ -113,7 +208,7 @@ export default function BookEditor() {
             <Button
               variant="outline"
               className="w-full"
-              onClick={() => setLocation("/cover")}
+              onClick={() => setLocation(`/cover/${bookId}`)}
               data-testid="button-edit-cover"
             >
               <Palette className="h-4 w-4 mr-2" />
@@ -150,8 +245,8 @@ export default function BookEditor() {
                 onChange={(e) => handlePageContentChange(e.target.value)}
                 onFocus={() => setShowToolbar(true)}
                 onBlur={() => setTimeout(() => setShowToolbar(false), 200)}
-                className="w-full min-h-[500px] text-lg leading-relaxed bg-transparent border-0 focus:outline-none resize-none"
-                placeholder="Start writing..."
+                className="w-full min-h-[500px] text-lg leading-relaxed bg-transparent border-0 focus:outline-none resize-none font-serif"
+                placeholder="Start writing your story..."
                 data-testid="textarea-page-content"
               />
             </div>
