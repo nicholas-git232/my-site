@@ -1,28 +1,30 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useParams } from "wouter";
 import { ThemeToggle } from "@/components/ThemeToggle";
-
-//todo: remove mock functionality
-const mockBook = {
-  title: "The Adventure Begins",
-  coverColor: "hsl(262, 83%, 58%)",
-  coverTitle: "The Adventure Begins",
-  pages: [
-    "Once upon a time, in a land far away, there lived a young adventurer who dreamed of exploring the world beyond the mountains. Every day, they would sit by the window and imagine what wonders awaited in distant lands.",
-    "One morning, the adventurer decided it was time to set off on the journey. With a small bag of provisions and a heart full of courage, they stepped out into the unknown. The path ahead was uncertain, but the excitement was undeniable.",
-    "As the sun began to set, the adventurer found themselves deep in an ancient forest. The trees whispered secrets of old, and the air was filled with magic. It was here that the real adventure would begin.",
-  ],
-};
+import { useQuery } from "@tanstack/react-query";
+import type { Book, Page } from "@shared/schema";
 
 export default function Reader() {
+  const params = useParams();
+  const bookId = params.id as string;
   const [, setLocation] = useLocation();
   const [currentPage, setCurrentPage] = useState(0);
   const [showCover, setShowCover] = useState(true);
 
+  const { data: book, isLoading: bookLoading } = useQuery<Book>({
+    queryKey: ["/api/books", bookId],
+    enabled: !!bookId,
+  });
+
+  const { data: pages = [], isLoading: pagesLoading } = useQuery<Page[]>({
+    queryKey: ["/api/books", bookId, "pages"],
+    enabled: !!bookId,
+  });
+
   const handleNext = () => {
-    if (currentPage < mockBook.pages.length - 1) {
+    if (currentPage < pages.length - 1) {
       setCurrentPage(currentPage + 1);
     }
   };
@@ -32,6 +34,27 @@ export default function Reader() {
       setCurrentPage(currentPage - 1);
     }
   };
+
+  if (bookLoading || pagesLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="text-xl font-semibold">Loading book...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!book) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="text-xl font-semibold">Book not found</div>
+          <Button onClick={() => setLocation("/")}>Return to Library</Button>
+        </div>
+      </div>
+    );
+  }
 
   if (showCover) {
     return (
@@ -49,14 +72,26 @@ export default function Reader() {
         </header>
         <div className="flex-1 flex items-center justify-center p-8">
           <div
-            className="w-full max-w-md aspect-[2/3] rounded-lg flex items-center justify-center cursor-pointer hover-elevate active-elevate-2"
-            style={{ backgroundColor: mockBook.coverColor }}
+            className="w-full max-w-md aspect-[2/3] rounded-lg flex items-center justify-center cursor-pointer hover-elevate active-elevate-2 overflow-hidden"
+            style={{ backgroundColor: book.coverColor }}
             onClick={() => setShowCover(false)}
             data-testid="button-start-reading"
           >
-            <h1 className="text-5xl font-bold text-white text-center px-8">
-              {mockBook.coverTitle}
-            </h1>
+            <div className="text-center space-y-6 text-white p-12">
+              <h1 className="text-5xl font-bold break-words">
+                {book.coverTitle}
+              </h1>
+              {book.coverSubtitle && (
+                <p className="text-2xl opacity-90 break-words">
+                  {book.coverSubtitle}
+                </p>
+              )}
+              {book.coverAuthor && (
+                <div className="pt-8">
+                  <p className="text-xl opacity-80">{book.coverAuthor}</p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <div className="p-4 text-center text-muted-foreground">
@@ -78,15 +113,15 @@ export default function Reader() {
           <X className="h-5 w-5" />
         </Button>
         <span className="text-sm text-muted-foreground" data-testid="text-reader-progress">
-          {currentPage + 1} / {mockBook.pages.length}
+          {currentPage + 1} / {pages.length}
         </span>
         <ThemeToggle />
       </header>
 
       <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
         <div className="max-w-2xl w-full">
-          <p className="text-lg leading-relaxed" data-testid="text-page-content">
-            {mockBook.pages[currentPage]}
+          <p className="text-lg leading-relaxed font-serif" data-testid="text-page-content">
+            {pages[currentPage]?.content || "This page is empty."}
           </p>
         </div>
       </div>
@@ -105,7 +140,7 @@ export default function Reader() {
         <Button
           variant="ghost"
           size="lg"
-          disabled={currentPage === mockBook.pages.length - 1}
+          disabled={currentPage === pages.length - 1}
           onClick={handleNext}
           data-testid="button-reader-next"
         >

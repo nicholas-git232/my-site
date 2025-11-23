@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { X, Save } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useParams } from "wouter";
 import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { Book } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 const colorPresets = [
   "hsl(262, 83%, 58%)",
@@ -21,11 +25,71 @@ const colorPresets = [
 ];
 
 export default function CoverCreator() {
+  const params = useParams();
+  const bookId = params.id as string;
   const [, setLocation] = useLocation();
-  const [title, setTitle] = useState("My Book Title"); //todo: remove mock functionality
-  const [subtitle, setSubtitle] = useState("A Wonderful Story"); //todo: remove mock functionality
-  const [author, setAuthor] = useState("Author Name"); //todo: remove mock functionality
+  const { toast } = useToast();
+
+  const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [author, setAuthor] = useState("");
   const [bgColor, setBgColor] = useState(colorPresets[0]);
+
+  const { data: book, isLoading } = useQuery<Book>({
+    queryKey: ["/api/books", bookId],
+    enabled: !!bookId,
+  });
+
+  useEffect(() => {
+    if (book) {
+      setTitle(book.coverTitle);
+      setSubtitle(book.coverSubtitle || "");
+      setAuthor(book.coverAuthor || "");
+      setBgColor(book.coverColor);
+    }
+  }, [book]);
+
+  const updateCoverMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("PATCH", `/api/books/${bookId}`, {
+        coverTitle: title,
+        coverSubtitle: subtitle,
+        coverAuthor: author,
+        coverColor: bgColor,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/books"] });
+      toast({
+        title: "Cover saved",
+        description: "Your book cover has been updated.",
+      });
+      setLocation(`/editor/${bookId}`);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save cover. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSave = () => {
+    updateCoverMutation.mutate();
+  };
+
+  if (isLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="text-xl font-semibold">Loading cover...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col bg-background">
@@ -34,7 +98,7 @@ export default function CoverCreator() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setLocation("/editor/1")}
+            onClick={() => setLocation(`/editor/${bookId}`)}
             data-testid="button-exit-cover"
           >
             <X className="h-5 w-5" />
@@ -42,12 +106,20 @@ export default function CoverCreator() {
           <h1 className="font-semibold text-lg">Cover Designer</h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setLocation("/editor/1")} data-testid="button-cancel-cover">
+          <Button
+            variant="outline"
+            onClick={() => setLocation(`/editor/${bookId}`)}
+            data-testid="button-cancel-cover"
+          >
             Cancel
           </Button>
-          <Button onClick={() => setLocation("/editor/1")} data-testid="button-save-cover">
+          <Button
+            onClick={handleSave}
+            disabled={updateCoverMutation.isPending}
+            data-testid="button-save-cover"
+          >
             <Save className="h-4 w-4 mr-2" />
-            Save Cover
+            {updateCoverMutation.isPending ? "Saving..." : "Save Cover"}
           </Button>
           <ThemeToggle />
         </div>

@@ -14,7 +14,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Library} />
       <Route path="/editor/:id" component={BookEditor} />
-      <Route path="/cover" component={CoverCreator} />
+      <Route path="/cover/:id" component={CoverCreator} />
       <Route path="/reader/:id" component={Reader} />
       <Route component={NotFound} />
     </Switch>
