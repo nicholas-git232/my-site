@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageThumbnail } from "@/components/PageThumbnail";
@@ -28,6 +28,8 @@ export default function BookEditor() {
   const [bookTitle, setBookTitle] = useState("");
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [showToolbar, setShowToolbar] = useState(false);
+  const [localPageContent, setLocalPageContent] = useState("");
+  const updateTimeoutRef = useRef<NodeJS.Timeout>();
 
   const { data: book, isLoading: bookLoading } = useQuery<Book>({
     queryKey: ["/api/books", bookId],
@@ -60,9 +62,6 @@ export default function BookEditor() {
     mutationFn: async ({ pageId, content }: { pageId: string; content: string }) => {
       const res = await apiRequest("PATCH", `/api/pages/${pageId}`, { content });
       return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/books", bookId, "pages"] });
     },
   });
 
@@ -99,6 +98,12 @@ export default function BookEditor() {
 
   const currentPage = pages[currentPageIndex];
 
+  useEffect(() => {
+    if (currentPage) {
+      setLocalPageContent(currentPage.content);
+    }
+  }, [currentPage]);
+
   const handleAddPage = () => {
     createPageMutation.mutate();
   };
@@ -119,9 +124,19 @@ export default function BookEditor() {
     }
   };
 
+  const debouncedUpdate = useCallback((pageId: string, content: string) => {
+    if (updateTimeoutRef.current) {
+      clearTimeout(updateTimeoutRef.current);
+    }
+    updateTimeoutRef.current = setTimeout(() => {
+      updatePageMutation.mutate({ pageId, content });
+    }, 500);
+  }, [updatePageMutation]);
+
   const handlePageContentChange = (content: string) => {
+    setLocalPageContent(content);
     if (currentPage) {
-      updatePageMutation.mutate({ pageId: currentPage.id, content });
+      debouncedUpdate(currentPage.id, content);
     }
   };
 
@@ -241,7 +256,7 @@ export default function BookEditor() {
                 )}
               </div>
               <textarea
-                value={currentPage?.content || ""}
+                value={localPageContent}
                 onChange={(e) => handlePageContentChange(e.target.value)}
                 onFocus={() => setShowToolbar(true)}
                 onBlur={() => setTimeout(() => setShowToolbar(false), 200)}

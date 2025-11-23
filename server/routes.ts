@@ -116,10 +116,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/pages/:id", async (req, res) => {
     try {
+      const page = await storage.getPage(req.params.id);
+      if (!page) {
+        return res.status(404).json({ error: "Page not found" });
+      }
+
       const deleted = await storage.deletePage(req.params.id);
       if (!deleted) {
         return res.status(404).json({ error: "Page not found" });
       }
+
+      // Renumber remaining pages after deletion
+      const remainingPages = await storage.getPagesByBookId(page.bookId);
+      for (let i = 0; i < remainingPages.length; i++) {
+        if (remainingPages[i].pageNumber !== i + 1) {
+          await storage.updatePage(remainingPages[i].id, { pageNumber: i + 1 });
+        }
+      }
+
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ error: "Failed to delete page" });

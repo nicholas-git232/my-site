@@ -19,13 +19,14 @@ export default function Library() {
 
   const createBookMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/books", {
+      const bookData = {
         title: "Untitled Book",
         coverColor: "hsl(262, 83%, 58%)",
         coverTitle: "Untitled Book",
         coverSubtitle: "",
         coverAuthor: "",
-      });
+      };
+      const res = await apiRequest("POST", "/api/books", bookData);
       return res.json();
     },
     onSuccess: (newBook: Book) => {

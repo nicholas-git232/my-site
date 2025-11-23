@@ -52,6 +52,7 @@ export default function CoverCreator() {
   const updateCoverMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("PATCH", `/api/books/${bookId}`, {
+        title: book?.title || title,
         coverTitle: title,
         coverSubtitle: subtitle,
         coverAuthor: author,
