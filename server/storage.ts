@@ -90,7 +90,7 @@ export class DatabaseStorage implements IStorage {
 
   async deleteBook(id: string): Promise<boolean> {
     const result = await db.delete(books).where(eq(books.id, id));
-    return result.rowCount > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 
   async getPagesByBookId(bookId: string): Promise<Page[]> {
@@ -118,7 +118,7 @@ export class DatabaseStorage implements IStorage {
 
   async deletePage(id: string): Promise<boolean> {
     const result = await db.delete(pages).where(eq(pages.id, id));
-    return result.rowCount > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 
   async createShare(bookId: string, userId: string): Promise<Share> {
@@ -140,7 +140,7 @@ export class DatabaseStorage implements IStorage {
 
   async deleteShare(bookId: string): Promise<boolean> {
     const result = await db.delete(shares).where(eq(shares.bookId, bookId));
-    return result.rowCount > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 }
 

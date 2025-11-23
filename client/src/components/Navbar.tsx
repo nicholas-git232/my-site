@@ -5,9 +5,14 @@ import { Link } from "wouter";
 
 interface NavbarProps {
   onCreateNew?: () => void;
+  showCreateButton?: boolean;
 }
 
-export function Navbar({ onCreateNew }: NavbarProps) {
+export function Navbar({ onCreateNew, showCreateButton = true }: NavbarProps) {
+  const handleLogout = () => {
+    window.location.href = "/api/logout";
+  };
+
   return (
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container mx-auto px-6 h-16 flex items-center justify-between gap-4">
@@ -19,13 +24,24 @@ export function Navbar({ onCreateNew }: NavbarProps) {
         </Link>
 
         <div className="flex items-center gap-2">
-          <Button
-            onClick={onCreateNew}
-            data-testid="button-create-new"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Create New Book
-          </Button>
+          {showCreateButton && onCreateNew && (
+            <Button
+              onClick={onCreateNew}
+              data-testid="button-create-new"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Create New Book
+            </Button>
+          )}
+          {showCreateButton && (
+            <Button
+              variant="outline"
+              onClick={handleLogout}
+              data-testid="button-logout"
+            >
+              Sign Out
+            </Button>
+          )}
           <ThemeToggle />
         </div>
       </div>

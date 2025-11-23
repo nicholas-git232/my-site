@@ -1,6 +1,6 @@
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import type { Book, Page } from "@shared/schema";
+import type { Book, Page, Share } from "@shared/schema";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ export default function SharedBookReader() {
   const token = params.token as string;
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
 
-  const { data: share, isLoading: shareLoading } = useQuery({
+  const { data: share, isLoading: shareLoading } = useQuery<Share>({
     queryKey: ["/api/share", token],
     enabled: !!token,
   });
@@ -46,7 +46,7 @@ export default function SharedBookReader() {
 
   return (
     <div className="h-screen flex flex-col bg-background">
-      <Navbar onCreateNew={() => {}} />
+      <Navbar showCreateButton={false} />
 
       <div className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto p-8">

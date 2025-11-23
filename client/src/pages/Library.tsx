@@ -60,7 +60,7 @@ export default function Library() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navbar onCreateNew={handleCreateNew} />
+      <Navbar onCreateNew={handleCreateNew} showCreateButton={true} />
       <Hero onCreateBook={handleCreateNew} />
       <Features />
 
