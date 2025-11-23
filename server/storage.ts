@@ -1,149 +1,147 @@
 import {
   type User,
-  type InsertUser,
+  type UpsertUser,
   type Book,
   type InsertBook,
   type UpdateBook,
   type Page,
   type InsertPage,
   type UpdatePage,
+  type Share,
+  users,
+  books,
+  pages,
+  shares,
 } from "@shared/schema";
+import { db } from "./db";
+import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
-  // User methods
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
-
-  // Book methods
-  getBooks(): Promise<Book[]>;
-  getBook(id: string): Promise<Book | undefined>;
-  createBook(book: InsertBook): Promise<Book>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  getBooks(userId: string): Promise<Book[]>;
+  getBook(id: string, userId?: string): Promise<Book | undefined>;
+  createBook(book: InsertBook, userId: string): Promise<Book>;
   updateBook(id: string, book: UpdateBook): Promise<Book | undefined>;
   deleteBook(id: string): Promise<boolean>;
-
-  // Page methods
   getPagesByBookId(bookId: string): Promise<Page[]>;
   getPage(id: string): Promise<Page | undefined>;
   createPage(page: InsertPage): Promise<Page>;
   updatePage(id: string, page: UpdatePage): Promise<Page | undefined>;
   deletePage(id: string): Promise<boolean>;
+  createShare(bookId: string, userId: string): Promise<Share>;
+  getShareByToken(token: string): Promise<Share | undefined>;
+  deleteShare(bookId: string): Promise<boolean>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private books: Map<string, Book>;
-  private pages: Map<string, Page>;
-
-  constructor() {
-    this.users = new Map();
-    this.books = new Map();
-    this.pages = new Map();
-  }
-
-  // User methods
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
 
-  // Book methods
-  async getBooks(): Promise<Book[]> {
-    return Array.from(this.books.values());
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData as typeof users.$inferInsert)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          email: userData.email,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          profileImageUrl: userData.profileImageUrl,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
   }
 
-  async getBook(id: string): Promise<Book | undefined> {
-    return this.books.get(id);
+  async getBooks(userId: string): Promise<Book[]> {
+    return db.select().from(books).where(eq(books.userId, userId));
   }
 
-  async createBook(insertBook: InsertBook): Promise<Book> {
-    const id = randomUUID();
-    const book: Book = {
-      id,
-      title: insertBook.title,
-      coverColor: insertBook.coverColor || "hsl(262, 83%, 58%)",
-      coverTitle: insertBook.coverTitle,
-      coverSubtitle: insertBook.coverSubtitle || "",
-      coverAuthor: insertBook.coverAuthor || "",
-    };
-    this.books.set(id, book);
+  async getBook(id: string, userId?: string): Promise<Book | undefined> {
+    const query = userId
+      ? db.select().from(books).where(and(eq(books.id, id), eq(books.userId, userId)))
+      : db.select().from(books).where(eq(books.id, id));
+    const [book] = await query;
     return book;
   }
 
-  async updateBook(id: string, updateBook: UpdateBook): Promise<Book | undefined> {
-    const book = this.books.get(id);
-    if (!book) return undefined;
+  async createBook(book: InsertBook, userId: string): Promise<Book> {
+    const [newBook] = await db
+      .insert(books)
+      .values({ ...book, userId })
+      .returning();
+    return newBook;
+  }
 
-    const updatedBook: Book = {
-      ...book,
-      ...updateBook,
-    };
-    this.books.set(id, updatedBook);
-    return updatedBook;
+  async updateBook(id: string, book: UpdateBook): Promise<Book | undefined> {
+    const [updated] = await db
+      .update(books)
+      .set(book)
+      .where(eq(books.id, id))
+      .returning();
+    return updated;
   }
 
   async deleteBook(id: string): Promise<boolean> {
-    const deleted = this.books.delete(id);
-    if (deleted) {
-      const pagesToDelete = Array.from(this.pages.values())
-        .filter((page) => page.bookId === id)
-        .map((page) => page.id);
-      pagesToDelete.forEach((pageId) => this.pages.delete(pageId));
-    }
-    return deleted;
+    const result = await db.delete(books).where(eq(books.id, id));
+    return result.rowCount > 0;
   }
 
-  // Page methods
   async getPagesByBookId(bookId: string): Promise<Page[]> {
-    return Array.from(this.pages.values())
-      .filter((page) => page.bookId === bookId)
-      .sort((a, b) => a.pageNumber - b.pageNumber);
+    return db.select().from(pages).where(eq(pages.bookId, bookId)).orderBy(pages.pageNumber);
   }
 
   async getPage(id: string): Promise<Page | undefined> {
-    return this.pages.get(id);
-  }
-
-  async createPage(insertPage: InsertPage): Promise<Page> {
-    const id = randomUUID();
-    const page: Page = {
-      id,
-      bookId: insertPage.bookId,
-      pageNumber: insertPage.pageNumber,
-      content: insertPage.content || "",
-    };
-    this.pages.set(id, page);
+    const [page] = await db.select().from(pages).where(eq(pages.id, id));
     return page;
   }
 
-  async updatePage(id: string, updatePage: UpdatePage): Promise<Page | undefined> {
-    const page = this.pages.get(id);
-    if (!page) return undefined;
+  async createPage(page: InsertPage): Promise<Page> {
+    const [newPage] = await db.insert(pages).values(page).returning();
+    return newPage;
+  }
 
-    const updatedPage: Page = {
-      ...page,
-      ...updatePage,
-    };
-    this.pages.set(id, updatedPage);
-    return updatedPage;
+  async updatePage(id: string, page: UpdatePage): Promise<Page | undefined> {
+    const [updated] = await db
+      .update(pages)
+      .set(page)
+      .where(eq(pages.id, id))
+      .returning();
+    return updated;
   }
 
   async deletePage(id: string): Promise<boolean> {
-    return this.pages.delete(id);
+    const result = await db.delete(pages).where(eq(pages.id, id));
+    return result.rowCount > 0;
+  }
+
+  async createShare(bookId: string, userId: string): Promise<Share> {
+    const [share] = await db
+      .insert(shares)
+      .values({
+        bookId,
+        sharedBy: userId,
+        shareToken: randomUUID(),
+      })
+      .returning();
+    return share;
+  }
+
+  async getShareByToken(token: string): Promise<Share | undefined> {
+    const [share] = await db.select().from(shares).where(eq(shares.shareToken, token));
+    return share;
+  }
+
+  async deleteShare(bookId: string): Promise<boolean> {
+    const result = await db.delete(shares).where(eq(shares.bookId, bookId));
+    return result.rowCount > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

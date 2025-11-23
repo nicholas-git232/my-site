@@ -8,15 +8,39 @@ import Library from "@/pages/Library";
 import BookEditor from "@/pages/BookEditor";
 import CoverCreator from "@/pages/CoverCreator";
 import Reader from "@/pages/Reader";
+import SharedBookReader from "@/pages/SharedBookReader";
+import Landing from "@/pages/Landing";
+import { useAuth } from "@/hooks/useAuth";
 
 function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <p className="text-secondary-foreground">Loading...</p>
+      </div>
+    );
+  }
+
   return (
     <Switch>
-      <Route path="/" component={Library} />
-      <Route path="/editor/:id" component={BookEditor} />
-      <Route path="/cover/:id" component={CoverCreator} />
-      <Route path="/reader/:id" component={Reader} />
-      <Route component={NotFound} />
+      {!isAuthenticated ? (
+        <>
+          <Route path="/" component={Landing} />
+          <Route path="/share/:token" component={SharedBookReader} />
+          <Route component={NotFound} />
+        </>
+      ) : (
+        <>
+          <Route path="/" component={Library} />
+          <Route path="/editor/:id" component={BookEditor} />
+          <Route path="/cover/:id" component={CoverCreator} />
+          <Route path="/reader/:id" component={Reader} />
+          <Route path="/share/:token" component={SharedBookReader} />
+          <Route component={NotFound} />
+        </>
+      )}
     </Switch>
   );
 }
