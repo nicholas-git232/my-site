@@ -1,59 +1,63 @@
-import { useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
 import { Features } from "@/components/Features";
 import { BookCard } from "@/components/BookCard";
 import { NewBookCard } from "@/components/NewBookCard";
 import { useLocation } from "wouter";
-
-//todo: remove mock functionality
-const mockBooks = [
-  {
-    id: "1",
-    title: "The Adventure Begins",
-    coverColor: "hsl(262, 83%, 58%)",
-    coverTitle: "The Adventure Begins",
-    pageCount: 24,
-    lastEdited: "2 days ago",
-  },
-  {
-    id: "2",
-    title: "Recipes from Home",
-    coverColor: "hsl(30, 80%, 50%)",
-    coverTitle: "Recipes from Home",
-    pageCount: 45,
-    lastEdited: "1 week ago",
-  },
-  {
-    id: "3",
-    title: "Travel Memories",
-    coverColor: "hsl(200, 70%, 45%)",
-    coverTitle: "Travel Memories",
-    pageCount: 67,
-    lastEdited: "3 days ago",
-  },
-  {
-    id: "4",
-    title: "Poetry Collection",
-    coverColor: "hsl(340, 75%, 48%)",
-    coverTitle: "Poetry Collection",
-    pageCount: 32,
-    lastEdited: "5 days ago",
-  },
-];
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { Book } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Library() {
   const [, setLocation] = useLocation();
-  const [books] = useState(mockBooks); //todo: remove mock functionality
+  const { toast } = useToast();
+
+  const { data: books = [], isLoading } = useQuery<Book[]>({
+    queryKey: ["/api/books"],
+  });
+
+  const createBookMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("/api/books", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Untitled Book",
+          coverColor: "hsl(262, 83%, 58%)",
+          coverTitle: "Untitled Book",
+          coverSubtitle: "",
+          coverAuthor: "",
+        }),
+      });
+    },
+    onSuccess: (newBook: Book) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/books"] });
+      toast({
+        title: "Book created",
+        description: "Your new book has been created.",
+      });
+      setLocation(`/editor/${newBook.id}`);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create book. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleCreateNew = () => {
-    console.log("Creating new book");
-    setLocation("/editor/new");
+    createBookMutation.mutate();
   };
 
   const handleBookClick = (id: string) => {
-    console.log("Opening book:", id);
     setLocation(`/editor/${id}`);
+  };
+
+  const getLastEdited = (book: Book) => {
+    return "Recently";
   };
 
   return (
@@ -65,16 +69,27 @@ export default function Library() {
       <section className="py-16 px-6">
         <div className="container mx-auto max-w-7xl">
           <h2 className="text-3xl font-bold mb-8">My Books</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            <NewBookCard onClick={handleCreateNew} />
-            {books.map((book) => (
-              <BookCard
-                key={book.id}
-                {...book}
-                onClick={() => handleBookClick(book.id)}
-              />
-            ))}
-          </div>
+          {isLoading ? (
+            <div className="text-center py-12 text-muted-foreground">
+              Loading your books...
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <NewBookCard onClick={handleCreateNew} />
+              {books.map((book) => (
+                <BookCard
+                  key={book.id}
+                  id={book.id}
+                  title={book.title}
+                  coverColor={book.coverColor}
+                  coverTitle={book.coverTitle}
+                  pageCount={0}
+                  lastEdited={getLastEdited(book)}
+                  onClick={() => handleBookClick(book.id)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>
