@@ -66,7 +66,7 @@ export default function Library() {
 
       <section className="py-16 px-6">
         <div className="container mx-auto max-w-7xl">
-          <h2 className="text-3xl font-bold mb-8">My Books</h2>
+          <h2 className="text-3xl font-bold mb-8">Books</h2>
           {isLoading ? (
             <div className="text-center py-12 text-muted-foreground">
               Loading your books...
