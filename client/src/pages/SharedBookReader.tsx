@@ -46,7 +46,7 @@ export default function SharedBookReader() {
 
   return (
     <div className="h-screen flex flex-col bg-background">
-      <Navbar showCreateButton={false} />
+      <Navbar onCreateNew={() => {}} />
 
       <div className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto p-8">

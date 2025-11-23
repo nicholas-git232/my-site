@@ -20,9 +20,9 @@ import { randomUUID } from "crypto";
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
-  getBooks(userId: string): Promise<Book[]>;
-  getBook(id: string, userId?: string): Promise<Book | undefined>;
-  createBook(book: InsertBook, userId: string): Promise<Book>;
+  getBooks(): Promise<Book[]>;
+  getBook(id: string): Promise<Book | undefined>;
+  createBook(book: InsertBook): Promise<Book>;
   updateBook(id: string, book: UpdateBook): Promise<Book | undefined>;
   deleteBook(id: string): Promise<boolean>;
   getPagesByBookId(bookId: string): Promise<Page[]>;
@@ -59,22 +59,19 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getBooks(userId: string): Promise<Book[]> {
-    return db.select().from(books).where(eq(books.userId, userId));
+  async getBooks(): Promise<Book[]> {
+    return db.select().from(books);
   }
 
-  async getBook(id: string, userId?: string): Promise<Book | undefined> {
-    const query = userId
-      ? db.select().from(books).where(and(eq(books.id, id), eq(books.userId, userId)))
-      : db.select().from(books).where(eq(books.id, id));
-    const [book] = await query;
+  async getBook(id: string): Promise<Book | undefined> {
+    const [book] = await db.select().from(books).where(eq(books.id, id));
     return book;
   }
 
-  async createBook(book: InsertBook, userId: string): Promise<Book> {
+  async createBook(book: InsertBook): Promise<Book> {
     const [newBook] = await db
       .insert(books)
-      .values({ ...book, userId })
+      .values({ ...book, userId: "guest" } as any)
       .returning();
     return newBook;
   }
